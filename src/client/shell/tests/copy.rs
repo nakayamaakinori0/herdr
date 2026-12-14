@@ -2305,3 +2305,57 @@ fn copy_mode_repeat_during_projection_gap_stays_active() {
         );
     }
 }
+
+#[test]
+fn copy_mode_ctrl_y_and_ctrl_e_scroll_one_line() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    let mut pane_surface = surface();
+    pane_surface.panes[0].scroll = Some(crate::protocol::PaneSurfaceScrollMetrics {
+        offset_from_bottom: 0,
+        max_offset_from_bottom: 20,
+        viewport_rows: 2,
+    });
+    state.set_pane_surface(pane_surface);
+    state.compose(106, 20).expect("composed frame");
+    let mut enter = ClientShellInput::default();
+    state.record_binding(
+        crate::input::KeybindMatch::Action(crate::input::KeybindAction::CopyMode),
+        &mut enter,
+    );
+
+    let scrolled_offset = |input: &ClientShellInput| match &input.actions[..] {
+        [ClientShellAction::Endpoint { request, .. }] => match &request.method {
+            crate::api::schema::Method::PaneScroll(params) => Some(params.offset_from_bottom),
+            _ => None,
+        },
+        _ => None,
+    };
+
+    let up = state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        KeyCode::Char('y'),
+        KeyModifiers::CONTROL,
+    ))]);
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    assert_eq!(scrolled_offset(&up), Some(1));
+    assert_eq!(
+        state.copy_mode.as_ref().map(|mode| mode.cursor.row),
+        Some(20)
+    );
+    let ClientShellAction::Endpoint { request, .. } = &up.actions[0] else {
+        unreachable!();
+    };
+    let up_request_id = request.id.clone();
+    state.handle_endpoint_result("boot-1", &up_request_id, Ok(pane_scroll_result(1, 20, 2)));
+
+    let down = state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        KeyCode::Char('e'),
+        KeyModifiers::CONTROL,
+    ))]);
+    assert_eq!(state.mode, ClientShellMode::Copy);
+    assert_eq!(scrolled_offset(&down), Some(0));
+    assert_eq!(
+        state.copy_mode.as_ref().map(|mode| mode.cursor.row),
+        Some(21)
+    );
+}

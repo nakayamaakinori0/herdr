@@ -196,6 +196,14 @@ impl ClientShellState {
                 self.move_copy_page(1, true, outcome);
                 return;
             }
+            (KeyCode::Char('y'), modifiers) if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.move_copy_lines(-1, 1, outcome);
+                return;
+            }
+            (KeyCode::Char('e'), modifiers) if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.move_copy_lines(1, 1, outcome);
+                return;
+            }
             _ => {}
         }
 
@@ -546,6 +554,13 @@ impl ClientShellState {
             return;
         };
         let lines = crate::copy_mode::copy_mode_page_lines(hit.inner_rect.height, half_page);
+        self.move_copy_lines(direction, lines, outcome);
+    }
+
+    fn move_copy_lines(&mut self, direction: i8, lines: usize, outcome: &mut ClientShellInput) {
+        let Some(hit) = self.copy_hit() else {
+            return;
+        };
         let Some((pane_id, next_offset)) = self.copy_mode.as_mut().map(|copy_mode| {
             if direction < 0 {
                 copy_mode.cursor.row = copy_mode.cursor.row.saturating_sub(lines as u32);
